@@ -1,6 +1,6 @@
 /*
 -------------------------------------------------------------------------
-OBJECT NAME:	ICARTT.c
+OBJECT NAME:	ICARTT.cpp
 
 FULL NAME:	ICARTT to Nimbus-netCDF Low Rate
 
@@ -65,7 +65,7 @@ void CreateICARTTnetCDF(FILE *fp)
   t = time(0);
   tm = *gmtime(&t);
   strftime(buffer, 128, "%h %d %R GMT %Y", &tm);
-  status = nc_put_att_text(ncid, NC_GLOBAL, "DateConvertedFromASCII", 
+  status = nc_put_att_text(ncid, NC_GLOBAL, "DateConvertedFromASCII",
                   strlen(buffer)+1, buffer);
   if (status != NC_NOERR) handle_error(status);
   }
