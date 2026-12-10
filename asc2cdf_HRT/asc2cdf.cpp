@@ -1,12 +1,12 @@
 /*
 -------------------------------------------------------------------------
-OBJECT NAME:	asc2cdf.c
+OBJECT NAME:	asc2cdf.cpp
 
 FULL NAME:	ASCII to Nimbus-netCDF Low Rate
 
 ENTRY POINTS:	main()
 
-STATIC FNS:		
+STATIC FNS:
 
 DESCRIPTION:	Translate ASCII file to Nimbus Low Rate netCDF file
 
@@ -65,9 +65,11 @@ int main(int argc, char *argv[])
 
   if ((argc - i) < 2)
     {
-    fprintf(stderr, "Usage: asc2cdf [-a] [-l] [-m] [-r n] [-s n] ascii_file output.nc\n");
+    fprintf(stderr, "Usage: asc2cdfH [-a | -i | -l] [-m] [-r n] [-s n] ascii_file output.nc\n");
     exit(1);
     }
+
+  const char *outFile = argv[i+1];
 
   if ((inFP = fopen(argv[i], "r")) == NULL)
     {
@@ -76,9 +78,9 @@ int main(int argc, char *argv[])
     }
 
 
-  if (nc_create(argv[i+1], NC_CLOBBER, &ncid) != NC_NOERR)
+  if (nc_create(outFile, NC_CLOBBER, &ncid) != NC_NOERR)
     {
-    fprintf(stderr, "Can't destroy %s.\n", argv[i+1]);
+    fprintf(stderr, "Can't destroy %s.\n", outFile);
     exit(1);
     }
 
@@ -99,6 +101,10 @@ int main(int argc, char *argv[])
       CreateNASAlangNetCDF(inFP);
       SetNASABaseTime();
       break;
+
+    case ICARTT:
+      CreateICARTTnetCDF(inFP);
+      break;
     }
 
 
@@ -107,6 +113,14 @@ int main(int argc, char *argv[])
 
   printf("Averaging Period = %d, Data Rate = %dHz\n", BaseDataRate, dataRate);
 
+  if (fileType == ICARTT)
+    {
+    ReadICARTTData(inFP);
+    nc_close(ncid);
+    chmod(outFile, 0666);
+    fclose(inFP);
+    return(0);
+    }
 
   /* Start uploading data.
    */
@@ -205,12 +219,12 @@ int main(int argc, char *argv[])
     }
 
 
-  sprintf(buffer, "%02d:%02d:%02d-%02d:%02d:%02d",
+  snprintf(buffer, BUFFSIZE, "%02d:%02d:%02d-%02d:%02d:%02d",
           startHour, startMinute, startSecond, hour, minute, second);
 printf("TimeInterval = %s\n", buffer);
   nc_put_att_text(ncid, NC_GLOBAL, "TimeInterval", strlen(buffer)+1, buffer);
   nc_close(ncid);
-  chmod(argv[2], 0666);
+  chmod(outFile, 0666);
 
   fclose(inFP);
 
@@ -320,8 +334,21 @@ static int ProcessArgv(int argc, char **argv)
         sexSinceMidnight = true;
         break;
 
+      case 'i':
+        fileType = ICARTT;
+        sexSinceMidnight = true;
+        break;
+
       case 'r':
-        BaseDataRate = atoi(argv[++i]);
+        {
+        float rate = atof(argv[++i]);
+        if (rate < 1.0)
+          {
+          fprintf(stderr, "Invalid rate %s, must be 1 Hz or greater.\n", argv[i]);
+          exit(1);
+          }
+        dataRate = (int)(rate + 0.5);
+        }
         break;
 
       case 's':

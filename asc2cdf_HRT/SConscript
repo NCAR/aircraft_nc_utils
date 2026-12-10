@@ -11,6 +11,7 @@ asc2cdf.cpp
 plain.cpp
 nasaAmes.cpp
 nasaLangley.cpp
+ICARTT.cpp
 """)
 
 asc2cdfH = env.Program(target = 'asc2cdfH', source = sources)
