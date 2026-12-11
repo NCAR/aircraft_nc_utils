@@ -256,34 +256,21 @@ void CreateICARTTnetCDF(FILE *fp)
 	fields.size(), nVariables + 1);
 
 
-  /* Find the first data time, so Time/base_time start there.
+  /* Find the first data time; records are numbered from it.  Time units
+   * stay at midnight of the start date.
    */
   while (fgets(buffer, BUFFSIZE, fp) && trim(buffer).empty())
     ;
 
   firstSecond = (long)floor(atof(buffer));
 
-  StartFlight.tm_hour = StartFlight.tm_min = 0;
-  StartFlight.tm_sec = (int)firstSecond;
-  BaseTime = timegm(&StartFlight);	// Also normalizes StartFlight.
 
-
-  /* Time variables.
+  /* Time variable.
    */
   dims[0] = TimeDim;
   dims[1] = RateDim;
 
-  AddTimeVariables(dims);
-
-  for (i = 0; i < 3; ++i)
-    {
-    const char *p = time_vars[i];
-    nc_def_var(ncid, p, NC_FLOAT, 1, dims, &varid[i]);
-    nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);
-    nc_put_att_text(ncid, varid[i], "long_name", strlen(p)+1, p);
-    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &rateOne);
-    nc_put_att_float(ncid, varid[i], "_FillValue", NC_FLOAT, 1, &missing_val);
-    }
+  createTime(dims);
 
 
   /* Data variables, [Time][spsNN].  Slots without data are left as
@@ -291,7 +278,7 @@ void CreateICARTTnetCDF(FILE *fp)
    */
   for (i = 0; i < nVariables; ++i)
     {
-    int status = nc_def_var(ncid, names[i].c_str(), NC_FLOAT, 2, dims, &varid[i+3]);
+    int status = nc_def_var(ncid, names[i].c_str(), NC_FLOAT, 2, dims, &varid[i]);
     if (status != NC_NOERR)
       {
       fprintf(stderr, "ICARTT: can't create variable [%s]: %s\n",
@@ -301,13 +288,13 @@ void CreateICARTTnetCDF(FILE *fp)
 
     printf("Adding variable [%s] with units of [%s]\n", names[i].c_str(), units[i].c_str());
 
-    nc_put_att_float(ncid, varid[i+3], "_FillValue", NC_FLOAT, 1, &missing_val);
-    nc_put_att_text(ncid, varid[i+3], "units", units[i].length()+1, units[i].c_str());
-    nc_put_att_text(ncid, varid[i+3], "long_name", titles[i].length()+1, titles[i].c_str());
+    nc_put_att_float(ncid, varid[i], "_FillValue", NC_FLOAT, 1, &missing_val);
+    nc_put_att_text(ncid, varid[i], "units", units[i].length()+1, units[i].c_str());
+    nc_put_att_text(ncid, varid[i], "long_name", titles[i].length()+1, titles[i].c_str());
     if (stdNames[i].length())
-      nc_put_att_text(ncid, varid[i+3], "standard_name",
+      nc_put_att_text(ncid, varid[i], "standard_name",
 		stdNames[i].length()+1, stdNames[i].c_str());
-    nc_put_att_int(ncid, varid[i+3], "OutputRate", NC_INT, 1, &dataRate);
+    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &dataRate);
     }
 
   nc_enddef(ncid);
@@ -317,18 +304,9 @@ void CreateICARTTnetCDF(FILE *fp)
 /* -------------------------------------------------------------------- */
 static void writeTimeRecord(size_t rec)
 {
-  long	sec = firstSecond + rec;
-  float	value;
+  int	value = (int)(firstSecond + rec);	// Seconds since midnight.
 
-  value = (float)rec;
-  nc_put_var1_float(ncid, timeVarID, &rec, &value);
-  nc_put_var1_float(ncid, timeOffsetID, &rec, &value);
-  value = (float)((sec / 3600) % 24);
-  nc_put_var1_float(ncid, varid[0], &rec, &value);
-  value = (float)((sec / 60) % 60);
-  nc_put_var1_float(ncid, varid[1], &rec, &value);
-  value = (float)(sec % 60);
-  nc_put_var1_float(ncid, varid[2], &rec, &value);
+  nc_put_var1_int(ncid, timeVarID, &rec, &value);
 }
 
 /* -------------------------------------------------------------------- */
@@ -381,7 +359,7 @@ void ReadICARTTData(FILE *fp)
       else
         dataValue = dataValue * scale[i] + offset[i];
 
-      nc_put_var1_float(ncid, varid[i+3], index, &dataValue);
+      nc_put_var1_float(ncid, varid[i], index, &dataValue);
       }
     }
 

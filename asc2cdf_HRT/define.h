@@ -12,18 +12,18 @@
 #define MAX_VARS            500
 #define DEFAULT_TI_LENGTH   (20)
 #define MISSING_VALUE       (-32767.0)
+#define TIME_UNITS_FORMAT   "seconds since %Y-%m-%dT%H:%M:%SZ"
 
 enum InputFileType { PLAIN_FILE, NASA_AMES, NASA_LANGLEY, ICARTT };
 
 extern char	buffer[];
-extern int	ncid, varid[], nVariables, timeOffsetID, timeVarID, baseTimeID;
+extern int	ncid, varid[], nVariables, timeVarID;
 extern float	scale[], offset[], missingVals[];
-extern const char	*time_vars[];
 extern const char	*noTitle, *noUnits;
-extern const int	rateOne;
-extern time_t	BaseTime;
 extern int	BaseDataRate, dataRate;
-extern struct tm	StartFlight;
+extern struct tm	StartFlight;	// Time units: flight date, 00:00:00 UTC
+extern bool	flightDateGiven;	// -d or -b gave the flight date
+extern char	FlightDate[];		// -d date as mm/dd/yyyy, else ""
 
 extern int	SkipNlines;
 
@@ -32,5 +32,5 @@ void CreateNASAlangNetCDF(FILE *fp);
 void CreatePlainNetCDF(FILE *fp);
 void CreateICARTTnetCDF(FILE *fp);
 void ReadICARTTData(FILE *fp);
-void SetNASABaseTime(void), SetPlainBaseTime(void);
-void AddTimeVariables(int dims[]);
+void createTime(int dims[]);
+void setTimeUnits(void);

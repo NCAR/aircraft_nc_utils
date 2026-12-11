@@ -4,8 +4,7 @@ OBJECT NAME:	nasaLangley.c
 
 FULL NAME:	NASA ASCII to Nimbus-netCDF Low Rate
 
-ENTRY POINTS:	SetNASABaseTime()
-		CreateNASAlangNetCDF()
+ENTRY POINTS:	CreateNASAlangNetCDF()
 
 STATIC FNS:	none
 
@@ -94,27 +93,6 @@ void CreateNASAlangNetCDF(FILE *fp)
   nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(buffer)+1, buffer);
 
 
-  /* Time is written as seconds from the first data record, so start
-   * base_time and the Time units there.  Peek at the first data line,
-   * which is: Julian day, seconds since midnight, data...
-   */
-  {
-  long pos = ftell(fp);
-
-  rewind(fp);
-  for (i = 0; i < (size_t)SkipNlines; ++i)
-    fgets(buffer, BUFFSIZE, fp);
-
-  while (fgets(buffer, BUFFSIZE, fp) && strspn(buffer, " \t\r\n") == strlen(buffer))
-    ;
-
-  strtok(buffer, ", \t");			// Julian day
-  if ((p = strtok(NULL, ", \t")) != NULL)	// Seconds since midnight
-    StartFlight.tm_sec = atoi(p);
-  BaseTime = timegm(&StartFlight);	// Also normalizes StartFlight.
-
-  fseek(fp, pos, SEEK_SET);
-  }
 
 
   fgets(buffer, BUFFSIZE, fp);
@@ -168,18 +146,7 @@ dataRate = 18;
     dims[0] = TimeDim;
     }
 
-  AddTimeVariables(dims);
-
-  for (i = 0; i < 3; ++i)
-    {
-    p = time_vars[i];
-    nc_def_var(ncid, time_vars[i], NC_FLOAT, 1, dims, &varid[i]);
-
-    nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);
-    nc_put_att_text(ncid, varid[i], "long_name", strlen(p)+1, p);
-    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &rateOne);
-    nc_put_att_float(ncid, varid[i], "MissingValue", NC_FLOAT, 1, &missingVal);
-    }
+  createTime(dims);
 
 
   /* For each variable:
@@ -231,15 +198,15 @@ dataRate = 18;
 
     printf("Adding variable [%s] with units of [%s]\n", name, units);
 
-    if (nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i+3]) != NC_NOERR)
+    if (nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i]) != NC_NOERR)
       {
       fprintf(stderr, "Can't create variable [%s].\n", name);
       exit(1);
       }
-    nc_put_att_text(ncid, varid[i+3], "units", strlen(units)+1, units);
-    nc_put_att_text(ncid, varid[i+3], "long_name", strlen(noTitle)+1, noTitle);
-    nc_put_att_int(ncid, varid[i+3], "OutputRate", NC_INT, 1, &dataRate);
-    nc_put_att_float(ncid,varid[i+3], "MissingValue",NC_FLOAT, 1, &missingVal);
+    nc_put_att_text(ncid, varid[i], "units", strlen(units)+1, units);
+    nc_put_att_text(ncid, varid[i], "long_name", strlen(noTitle)+1, noTitle);
+    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &dataRate);
+    nc_put_att_float(ncid,varid[i], "MissingValue",NC_FLOAT, 1, &missingVal);
     }
 
   nc_enddef(ncid);

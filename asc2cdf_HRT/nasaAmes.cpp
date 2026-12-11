@@ -4,8 +4,7 @@ OBJECT NAME:	nasaAmes.c
 
 FULL NAME:	NASA Ames ASCII to Nimbus-netCDF Low Rate
 
-ENTRY POINTS:	SetNASABaseTime()
-		CreateNASAamesNetCDF()
+ENTRY POINTS:	CreateNASAamesNetCDF()
 
 STATIC FNS:	none
 
@@ -25,20 +24,6 @@ COPYRIGHT:	University Corporation for Atmospheric Research, 1996-7
 extern "C" {
 char *GetMemory(size_t nbytes);
 };
-
-/* -------------------------------------------------------------------- */
-/* Write base_time for the Ames, Langley and ICARTT readers.  Each sets
- * StartFlight to the flight date plus the first data second (UTC), which
- * is also what the Time units use, so base_time and Time agree.
- */
-void SetNASABaseTime()
-{
-  BaseTime = timegm(&StartFlight);
-
-  int bt = (int)BaseTime;
-  nc_put_var_int(ncid, baseTimeID, &bt);
-
-}	/* END SETNASABASETIME */
 
 /* -------------------------------------------------------------------- */
 void CreateNASAamesNetCDF(FILE *fp)
@@ -120,25 +105,6 @@ void CreateNASAamesNetCDF(FILE *fp)
   nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(tmp)+1, tmp);
 
 
-  /* Time is written as seconds from the first data record, so start
-   * base_time and the Time units there.  Peek at the first data line.
-   */
-  {
-  long pos = ftell(fp);
-
-  rewind(fp);
-  for (i = 0; i < SkipNlines; ++i)
-    fgets(buffer, BUFFSIZE, fp);
-
-  while (fgets(buffer, BUFFSIZE, fp) && strspn(buffer, " \t\r\n") == strlen(buffer))
-    ;
-
-  StartFlight.tm_sec = atoi(buffer);
-  BaseTime = timegm(&StartFlight);	// Also normalizes StartFlight.
-
-  fseek(fp, pos, SEEK_SET);
-  }
-
 
   fgets(buffer, BUFFSIZE, fp);
   if (atof(buffer) != 1.0)
@@ -157,20 +123,7 @@ void CreateNASAamesNetCDF(FILE *fp)
   ndims = 1;
   dims[0] = TimeDim;
 
-  AddTimeVariables(dims);
-
-  /* Create Time variables.
-   */
-  for (i = 0; i < 3; ++i)
-    {
-    p = time_vars[i];
-    nc_def_var(ncid, time_vars[i], NC_FLOAT, 1, dims, &varid[i]);
-
-    nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);
-    nc_put_att_text(ncid, varid[i], "long_name", strlen(p)+1, p);
-    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &rateOne);
-    nc_put_att_float(ncid, varid[i], "MissingValue", NC_FLOAT, 1, &missing_val);
-    }
+  createTime(dims);
 
 
   /* Skip XNAME */
@@ -337,18 +290,18 @@ void CreateNASAamesNetCDF(FILE *fp)
     if (name[0] == '\0')
       snprintf(name, sizeof(name), "VAR%d", i+1);
 
-    if (nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i+3]) != NC_NOERR)
+    if (nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i]) != NC_NOERR)
       {
       fprintf(stderr, "Can't create variable [%s].\n", name);
       exit(1);
       }
     printf("Adding variable [%s] with units of [%s]\n", name, units[i]);
     p = units[i];
-    nc_put_att_text(ncid, varid[i+3], "units", strlen(p)+1, p);
+    nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);
     p = titles[i];
-    nc_put_att_text(ncid, varid[i+3], "long_name", strlen(p)+1, p);
-    nc_put_att_int(ncid, varid[i+3], "OutputRate", NC_INT, 1, &dataRate);
-    nc_put_att_float(ncid,varid[i+3], "MissingValue",NC_FLOAT, 1, &missing_val);
+    nc_put_att_text(ncid, varid[i], "long_name", strlen(p)+1, p);
+    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &dataRate);
+    nc_put_att_float(ncid,varid[i], "MissingValue",NC_FLOAT, 1, &missing_val);
 
     free(units[i]);
     free(titles[i]);

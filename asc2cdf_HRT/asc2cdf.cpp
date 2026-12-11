@@ -24,13 +24,12 @@ COPYRIGHT:	University Corporation for Atmospheric Research, 1996-7
 char	buffer[BUFFSIZE];
 
 int	ncid;
-int	baseTimeID, timeOffsetID, timeVarID, varid[MAX_VARS],
-	nVariables;
-time_t	BaseTime = 0;
+int	timeVarID, varid[MAX_VARS], nVariables;
 float	scale[MAX_VARS], offset[MAX_VARS], missingVals[MAX_VARS];
 
-const char	*time_vars[] = {"HOUR", "MINUTE", "SECOND", 0 };
 struct tm StartFlight;
+bool	flightDateGiven = false;
+char	FlightDate[50] = "";
 
 static FILE     *inFP;
 static size_t   nRecords;
@@ -42,7 +41,6 @@ bool	sexSinceMidnight = false;
 int	SkipNlines = 1;
 
 int		BaseDataRate = 1, dataRate = 10;
-const int	rateOne = 1;
 
 const char	*noTitle = "No Title";
 const char	*noUnits = "Unk";
@@ -55,7 +53,7 @@ static int ProcessArgv(int argc, char **argv);
 /* -------------------------------------------------------------------- */
 int main(int argc, char *argv[])
 {
-  int	i, hz, hour, minute, second, currSecond;
+  int	i, hz, hour, minute, second, currSecond, firstSecond = 0, timeValue;
   int	startHour, startMinute, startSecond;
   char	*p;
   float	dataValue;
@@ -65,7 +63,7 @@ int main(int argc, char *argv[])
 
   if ((argc - i) < 2)
     {
-    fprintf(stderr, "Usage: asc2cdfH [-a | -i | -l] [-m] [-r n] [-s n] ascii_file output.nc\n");
+    fprintf(stderr, "Usage: asc2cdfH [-d yyyy-mm-dd] [-b time_t] [-a | -i | -l] [-m] [-r n] [-s n] ascii_file output.nc\n");
     exit(1);
     }
 
@@ -89,22 +87,18 @@ int main(int argc, char *argv[])
     {
     case PLAIN_FILE:
       CreatePlainNetCDF(inFP);
-      SetPlainBaseTime();
       break;
 
     case NASA_AMES:
       CreateNASAamesNetCDF(inFP);
-      SetNASABaseTime();
       break;
 
     case NASA_LANGLEY:
       CreateNASAlangNetCDF(inFP);
-      SetNASABaseTime();
       break;
 
     case ICARTT:
       CreateICARTTnetCDF(inFP);
-      SetNASABaseTime();
       break;
     }
 
@@ -175,17 +169,16 @@ int main(int argc, char *argv[])
       startHour = hour;
       startMinute = minute;
       startSecond = second;
+      firstSecond = currSecond;
       }
 
-    dataValue = (float)(nRecords);
-    nc_put_var1_float(ncid, timeOffsetID, &nRecords, &dataValue);
-    nc_put_var1_float(ncid, timeVarID, &nRecords, &dataValue);
-    dataValue = (float)hour;
-    nc_put_var1_float(ncid, varid[0], &nRecords, &dataValue);
-    dataValue = (float)minute;
-    nc_put_var1_float(ncid, varid[1], &nRecords, &dataValue);
-    dataValue = (float)second;
-    nc_put_var1_float(ncid, varid[2], &nRecords, &dataValue);
+    /* Time is seconds since midnight from this row's own time stamp.
+     * Past midnight it keeps counting beyond 86400, as asc2cdf does.
+     */
+    timeValue = currSecond;
+    if (timeValue < firstSecond)
+      timeValue += 86400;
+    nc_put_var1_int(ncid, timeVarID, &nRecords, &timeValue);
 
     for (hz = 0; hz < dataRate; ++hz)
       {
@@ -203,7 +196,7 @@ int main(int argc, char *argv[])
           }
 
         index[0] = nRecords; index[1] = hz;
-        nc_put_var1_float(ncid, varid[i+3], index, &dataValue);
+        nc_put_var1_float(ncid, varid[i], index, &dataValue);
         }
 
       if (hz != dataRate-1)
@@ -224,6 +217,7 @@ int main(int argc, char *argv[])
           startHour, startMinute, startSecond, hour, minute, second);
 printf("TimeInterval = %s\n", buffer);
   nc_put_att_text(ncid, NC_GLOBAL, "TimeInterval", strlen(buffer)+1, buffer);
+
   nc_close(ncid);
   chmod(outFile, 0666);
 
@@ -234,29 +228,32 @@ printf("TimeInterval = %s\n", buffer);
 }	/* END MAIN */
 
 /* -------------------------------------------------------------------- */
-void AddTimeVariables(int dims[])
+/* Define the Time variable, matching asc2cdf's createTime().  Its units
+ * come from StartFlight, which each reader sets before calling this.
+ */
+void createTime(int dims[])
 {
-  nc_def_var(ncid, "base_time", NC_INT, 0, 0, &baseTimeID);
-  strcpy(buffer, "seconds since 1970-01-01 00:00:00 +0000");
-  nc_put_att_text(ncid, baseTimeID, "units", strlen(buffer)+1, buffer);
-  strcpy(buffer, "Start time of data recording.");
-  nc_put_att_text(ncid, baseTimeID, "long_name", strlen(buffer)+1, buffer);
+  int	missing_val = (int)MISSING_VALUE;
+  const char	*p;
 
   nc_def_var(ncid, "Time", NC_INT, 1, dims, &timeVarID);
-  strcpy(buffer, "time of measurement");
-  nc_put_att_text(ncid, timeVarID, "long_name", strlen(buffer)+1, buffer);
-  strcpy(buffer, "time");
-  nc_put_att_text(ncid, timeVarID, "standard_name", strlen(buffer)+1, buffer);
+  nc_put_att_int(ncid, timeVarID, "_FillValue", NC_INT, 1, &missing_val);
+  setTimeUnits();
+  p = "time";
+  nc_put_att_text(ncid, timeVarID, "standard_name", strlen(p)+1, p);
+  p = "time of measurement";
+  nc_put_att_text(ncid, timeVarID, "long_name", strlen(p)+1, p);
+  p = TIME_UNITS_FORMAT;
+  nc_put_att_text(ncid, timeVarID, "strptime_format", strlen(p)+1, p);
+}
 
-  nc_def_var(ncid, "time_offset", NC_FLOAT, 1, dims, &timeOffsetID);
-  strcpy(buffer, "Seconds since base_time.");
-  nc_put_att_text(ncid, timeOffsetID, "long_name", strlen(buffer)+1, buffer);
-
-
-  strftime(buffer, 256, "seconds since %F %T +0000", &StartFlight);
+/* -------------------------------------------------------------------- */
+/* ISO 8601 UTC, e.g. "seconds since 2026-05-04T00:00:00Z".
+ */
+void setTimeUnits()
+{
+  strftime(buffer, BUFFSIZE, TIME_UNITS_FORMAT, &StartFlight);
   nc_put_att_text(ncid, timeVarID, "units", strlen(buffer)+1, buffer);
-  nc_put_att_text(ncid, timeOffsetID, "units", strlen(buffer)+1, buffer);
-
 }
 
 /* -------------------------------------------------------------------- */
@@ -315,10 +312,50 @@ static int ProcessArgv(int argc, char **argv)
 
     switch (argv[i][1])
       {
+      /* -d and -b give the flight date for plain files, as in asc2cdf.
+       * Time is anchored at midnight UTC, so only the date is used.
+       */
+      case 'd':
+        {
+        struct tm tm;
+        memset(&tm, 0, sizeof(tm));
+        if (strptime(argv[++i], "%F", &tm) == NULL)
+          {
+          fprintf(stderr, "Invalid -d date %s, expected yyyy-mm-dd.\n", argv[i]);
+          exit(1);
+          }
+        memset(&StartFlight, 0, sizeof(StartFlight));
+        StartFlight.tm_year = tm.tm_year;
+        StartFlight.tm_mon = tm.tm_mon;
+        StartFlight.tm_mday = tm.tm_mday;
+        snprintf(FlightDate, sizeof(FlightDate), "%02d/%02d/%4d",
+                 tm.tm_mon+1, tm.tm_mday, tm.tm_year+1900);
+        flightDateGiven = true;
+        }
+        break;
+
       case 'b':
-        strptime(argv[++i], "%F %T +0000", &StartFlight);
-        BaseTime = timegm(&StartFlight);
-//        BaseTime = mktime(&StartFlight) - timezone;
+        {
+        char *end;
+        time_t t = (time_t)strtol(argv[++i], &end, 10);
+        if (*argv[i] == '\0' || *end != '\0')
+          {
+          fprintf(stderr, "Invalid -b time %s, expected Unix seconds.\n", argv[i]);
+          exit(1);
+          }
+        if (strlen(FlightDate) > 0)
+          {
+          fprintf(stderr, "-d option trumps -b option, BaseTime ignored.\n");
+          break;
+          }
+        struct tm tm;
+        gmtime_r(&t, &tm);
+        memset(&StartFlight, 0, sizeof(StartFlight));
+        StartFlight.tm_year = tm.tm_year;
+        StartFlight.tm_mon = tm.tm_mon;
+        StartFlight.tm_mday = tm.tm_mday;
+        flightDateGiven = true;
+        }
         break;
 
       case 'm':
