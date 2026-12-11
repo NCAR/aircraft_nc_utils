@@ -128,8 +128,10 @@ void CreateNASAlangNetCDF(FILE *fp)
   BaseDataRate = atoi(buffer);
 
   fgets(buffer, BUFFSIZE, fp);	/* Line 12, Data Rate (Hz)	*/
-  dataRate = atoi(buffer);
-dataRate = 18;
+  if (atoi(buffer) >= 1)
+    dataRate = atoi(buffer);
+  else
+    fprintf(stderr, "Invalid data rate on line 12, using %d Hz.\n", dataRate);
 
   snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   nc_def_dim(ncid, buffer, dataRate, &RateDim);
