@@ -20,6 +20,7 @@ COPYRIGHT:	University Corporation for Atmospheric Research, 1996-2007
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <iostream>
+#include <cmath>
 
 char	buffer[BUFFSIZE];
 char    histo_vars[MAX_VARS][256] = {"\0"};
@@ -240,8 +241,16 @@ int main(int argc, char *argv[])
 
         if (fileType != PLAIN_FILE)
         {
+          /* Missing data gets the variable's _FillValue: -32767, except
+           * for Ames files under -n, which keep the file's missing value.
+           */
           if (dataValue == missingVals[i])
-            dataValue = MISSING_VALUE;
+          {
+            if (fileType == NASA_AMES && !RAFconventions)
+              dataValue = missingVals[i];
+            else
+              dataValue = MISSING_VALUE;
+          }
           else
             dataValue = dataValue * scale[i] + offset[i];
         }
@@ -333,13 +342,22 @@ int main(int argc, char *argv[])
 	  }
         }
 
-	if (atoi(p) != int(currSecond)) // found a new second, so break out of hz loop
+        /* Slot of this sample, with the same tolerance as ProcessTime().
+         */
+        {
+        long slot = (long)floor(atof(p) * dataRate + SUBSEC_TOLERANCE);
+        long whole = slot / dataRate;
+        if (whole < firstSecond)	// Past midnight, as in ProcessTime().
+          whole += 86400;
+
+        if (whole != long(currSecond)) // found a new second, so break out of hz loop
 	  break;
 
         // look for data gaps and handle appropriately
-        subsec = int(atof(p)*dataRate-currSecond*dataRate);
+        subsec = int(slot % dataRate);
         if (subsec != hz+1) { // found a sub-second data gap for data with rates > 1sps
 	  hz= subsec-1;
+        }
         }
 
       } else {
@@ -364,7 +382,7 @@ int main(int argc, char *argv[])
   nc_redef(ncid);
   SetPlainBaseTime();
 
-  sprintf(buffer, "%02d:%02d:%02d-%02d:%02d:%02d",
+  snprintf(buffer, BUFFSIZE, "%02d:%02d:%02d-%02d:%02d:%02d",
           startHour, startMinute, startSecond, hour, minute, second);
 
   status = nc_put_att_text(ncid, NC_GLOBAL, "TimeInterval", strlen(buffer)+1, buffer);
@@ -409,20 +427,37 @@ static int ProcessArgv(int argc, char **argv)
 
     switch (argv[i][1])
     {
+      /* -d and -b give the flight date, used for plain files.  Time is
+       * seconds since midnight UTC, so only the date is used.
+       */
       case 'b':
+        {
+        char *end;
+        time_t t = (time_t)strtol(argv[++i], &end, 10);
+        if (*argv[i] == '\0' || *end != '\0')
+          {
+          fprintf(stderr, "Invalid -b time %s, expected Unix seconds.\n", argv[i]);
+          exit(1);
+          }
         if (strlen(FlightDate) > 0)
           fprintf(stderr, "-d option trumps -b option, BaseTime ignored.\n");
         else
-          BaseTime = atoi(argv[++i]);
+          BaseTime = t - ((t % 86400) + 86400) % 86400;	// Midnight UTC.
+        }
         break;
 
       case 'd':
         {
         struct tm tm;
-        strptime(argv[++i], "%F", &tm);
+        memset(&tm, 0, sizeof(tm));
+        if (strptime(argv[++i], "%F", &tm) == NULL)
+          {
+          fprintf(stderr, "Invalid -d date %s, expected yyyy-mm-dd.\n", argv[i]);
+          exit(1);
+          }
         tm.tm_hour = tm.tm_min = tm.tm_sec = 0;
-        BaseTime = mktime(&tm);
-        sprintf(FlightDate, "%02d/%02d/%4d", tm.tm_mon+1, tm.tm_mday, tm.tm_year+1900);
+        BaseTime = timegm(&tm);
+        snprintf(FlightDate, sizeof(FlightDate), "%02d/%02d/%4d", tm.tm_mon+1, tm.tm_mday, tm.tm_year+1900);
         }
         break;
 
@@ -495,44 +530,48 @@ static int ProcessArgv(int argc, char **argv)
 /* -------------------------------------------------------------------- */
 size_t ProcessTime(char *p)
 {
+    /* Time of day in seconds, with any subsecond component.
+     */
+    double tod, secs = 0.0;
+
     if (secondsSinceMidnight)
-      {
-      /* Save the seconds with any possible subsecond component */
-      currSecond = atof(p);
-
-      hour = int(currSecond) / 3600; currSecond -= hour * 3600;
-      minute = int(currSecond) / 60; currSecond -= minute * 60;
-      second = int(currSecond);
-
-      if (nRecords == 0 && fileType != PLAIN_FILE)
-        SetNASABaseTime(hour, minute, second);
-      }
+      tod = atof(p);
     else
       {
       if (Colonless)
         {
-	/* Save the seconds with any possible subsecond component */
-	currSecond = atof(&p[4]);
-        second = atoi(&p[4]); p[4] = '\0';
+	secs = atof(&p[4]); p[4] = '\0';
         minute = atoi(&p[2]); p[2] = '\0';
         hour = atoi(p);
         }
       else
-        {
-        sscanf(p, "%d:%d:%lf", &hour, &minute, &currSecond);
-        second = int(currSecond);
-        }
+        sscanf(p, "%d:%d:%lf", &hour, &minute, &secs);
+
+      tod = hour * 3600 + minute * 60 + secs;
       }
 
+    /* Whole second and subsecond slot, from the whole time so a rounded
+     * value just under a second boundary goes to the next second.
+     */
+    long whole;
     if (dataRate > 1)
       {
-      /* parse out the subseond component */
-      currSecond -= second; subsec = int(currSecond*dataRate);
+      long slot = (long)floor(tod * dataRate + SUBSEC_TOLERANCE);
+      whole = slot / dataRate;
+      subsec = int(slot % dataRate);
       }
     else
       {
+      whole = (long)tod;
       subsec = 0;
       }
+
+    hour = int(whole / 3600);
+    minute = int(whole % 3600 / 60);
+    second = int(whole % 60);
+
+    if (secondsSinceMidnight && nRecords == 0 && fileType != PLAIN_FILE)
+      SetNASABaseTime(hour, minute, second);
 
     if (hour > 23)
       hour -= 24;
@@ -584,8 +623,8 @@ size_t ProcessTime(char *p)
 void Usage()
 {
   printf("Usage: asc2cdf [options] ascii_file_name output.nc\n\nStandard options:\n");
-  printf("  -b time_t\tSet basetime.  Mostly deprecated, applied to original RAF files in the 1990's\n");
-  printf("  -d YYYY-MM-DD\tSet date, useful for plain ascii files.\n");
+  printf("  -b time_t\tSet flight date as Unix seconds (date part used).  -d is easier.\n");
+  printf("  -d YYYY-MM-DD\tSet flight date (UTC), useful for plain ascii files.\n");
   printf("  -g file\tAdd contents of file as global attributes, file should be in key=value format\n");
   printf("  -a\tIncoming format is NASA Ames\n");
   printf("  -l\tIncoming format is NASA Langely\n");
@@ -593,7 +632,7 @@ void Usage()
   printf("  -i\tIncoming format is ICARTT (this has mostly superceeded Ames and Langely)\n");
   printf("  -m\tIncoming time column is seconds since midnight (Above formats engage this)\n");
   printf("  -h\tIncoming file is a histogram\n");
-  printf("  -n\tDo not produce RAF/nimbus netCDF conventions\n");
+  printf("  -n\tAmes only: _FillValue is the file's missing value, not -32767\n");
 
   printf("  -r n\tIncoming sample rate, for rates faster than 1 per second\n");
   printf("  -s n\tSkip n lines from the file before decoding data (skip header)\n");

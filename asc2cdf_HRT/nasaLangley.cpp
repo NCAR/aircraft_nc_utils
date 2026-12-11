@@ -4,8 +4,7 @@ OBJECT NAME:	nasaLangley.c
 
 FULL NAME:	NASA ASCII to Nimbus-netCDF Low Rate
 
-ENTRY POINTS:	SetNASABaseTime()
-		CreateNASAlangNetCDF()
+ENTRY POINTS:	CreateNASAlangNetCDF()
 
 STATIC FNS:	none
 
@@ -67,22 +66,37 @@ void CreateNASAlangNetCDF(FILE *fp)
   buffer[strlen(buffer)-1] = '\0';
   nc_put_att_text(ncid, NC_GLOBAL, "ProjectName", strlen(buffer)+1, buffer);
 
+  /* Dates may be comma or space separated, with 4 or 2 digit (19xx) years.
+   */
   fgets(buffer, BUFFSIZE, fp);
-  sscanf(buffer, "%d %d %d", &year, &month, &day);
-  StartFlight.tm_mon = year;
-  StartFlight.tm_mday = month;
-  StartFlight.tm_year = day;
+  if (strchr(buffer, ','))
+    sscanf(buffer, "%d , %d , %d", &year, &month, &day);
+  else
+    sscanf(buffer, "%d %d %d", &year, &month, &day);
 
-  sprintf(tmp, "%02d/%02d/%d", month, day, year);
+  if (year > 1900) year -= 1900;
+  memset(&StartFlight, 0, sizeof(StartFlight));
+  StartFlight.tm_year = year;
+  StartFlight.tm_mon = month - 1;
+  StartFlight.tm_mday = day;
+
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, 1900 + year);
   nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
 
-  sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
-  sprintf(buffer, "%02d/%02d/%d", month, day, year);
+  if (strchr(buffer, ','))
+    sscanf(buffer, "%*d , %*d , %*d , %d , %d , %d", &year, &month, &day);
+  else
+    sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
+
+  if (year > 1900) year -= 1900;
+  snprintf(buffer, BUFFSIZE, "%02d/%02d/%d", month, day, 1900 + year);
   nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(buffer)+1, buffer);
 
 
+
+
   fgets(buffer, BUFFSIZE, fp);
-  sprintf(tmp, "%d", atoi(buffer));
+  snprintf(tmp, sizeof(tmp), "%d", atoi(buffer));
   nc_put_att_text(ncid, NC_GLOBAL, "FlightNumber", strlen(tmp)+1, tmp);
 
   /* Time segments.  Will be updated later.
@@ -114,10 +128,12 @@ void CreateNASAlangNetCDF(FILE *fp)
   BaseDataRate = atoi(buffer);
 
   fgets(buffer, BUFFSIZE, fp);	/* Line 12, Data Rate (Hz)	*/
-  dataRate = atoi(buffer);
-dataRate = 18;
+  if (atoi(buffer) >= 1)
+    dataRate = atoi(buffer);
+  else
+    fprintf(stderr, "Invalid data rate on line 12, using %d Hz.\n", dataRate);
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   nc_def_dim(ncid, buffer, dataRate, &RateDim);
 
   if (dataRate > 1)
@@ -132,18 +148,7 @@ dataRate = 18;
     dims[0] = TimeDim;
     }
 
-  AddTimeVariables(dims);
-
-  for (i = 0; i < 3; ++i)
-    {
-    p = time_vars[i];
-    nc_def_var(ncid, time_vars[i], NC_FLOAT, 1, dims, &varid[i]);
-
-    nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);
-    nc_put_att_text(ncid, varid[i], "long_name", strlen(p)+1, p);
-    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &rateOne);
-    nc_put_att_float(ncid, varid[i], "MissingValue", NC_FLOAT, 1, &missingVal);
-    }
+  createTime(dims);
 
 
   /* For each variable:
@@ -159,40 +164,51 @@ dataRate = 18;
     {
     fgets(buffer, BUFFSIZE, fp);
 
-    p = strtok(buffer, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]))
+    /* name, units, scale, offset, (2 unused), missing value.  Missing
+     * fields get defaults rather than crashing.
+     */
+    p = strtok(buffer, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(name)-1; ++j)
+      if (isalnum((unsigned char)p[j]))
         name[cnt++] = p[j];
 
     name[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(name, sizeof(name), "VAR%zu", i+1);
 
-    p = strtok(NULL, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]) || p[j] == '/')
+    p = strtok(NULL, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(units)-1; ++j)
+      if (isalnum((unsigned char)p[j]) || p[j] == '/')
         units[cnt++] = p[j];
 
     units[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(units, sizeof(units), "%s", noUnits);
 
 
-    p = strtok(NULL, "\t ,");
-    scale[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    scale[i] = p ? atof(p) : 1.0;
 
-    p = strtok(NULL, "\t ,");
-    offset[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    offset[i] = p ? atof(p) : 0.0;
 
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    missingVals[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    missingVals[i] = p ? atof(p) : MISSING_VALUE;
 
 
-printf("Adding variable %s with units of %s\n", name, units);
+    printf("Adding variable [%s] with units of [%s]\n", name, units);
 
-    nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i+3]);
-    nc_put_att_text(ncid, varid[i+3], "units", strlen(units)+1, units);
-    nc_put_att_text(ncid, varid[i+3], "long_name", strlen(noTitle)+1, noTitle);
-    nc_put_att_int(ncid, varid[i+3], "OutputRate", NC_INT, 1, &dataRate);
-    nc_put_att_float(ncid,varid[i+3], "MissingValue",NC_FLOAT, 1, &missingVal);
+    if (nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i]) != NC_NOERR)
+      {
+      fprintf(stderr, "Can't create variable [%s].\n", name);
+      exit(1);
+      }
+    nc_put_att_text(ncid, varid[i], "units", strlen(units)+1, units);
+    nc_put_att_text(ncid, varid[i], "long_name", strlen(noTitle)+1, noTitle);
+    nc_put_att_int(ncid, varid[i], "SampledRate", NC_INT, 1, &dataRate);
+    nc_put_att_float(ncid, varid[i], "_FillValue", NC_FLOAT, 1, &missingVal);
     }
 
   nc_enddef(ncid);

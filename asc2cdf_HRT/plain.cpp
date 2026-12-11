@@ -4,8 +4,7 @@ OBJECT NAME:	plain.c
 
 FULL NAME:	Plain ASCII files.
 
-ENTRY POINTS:	SetPlainBaseTime()
-		CreatePlainNetCDF()
+ENTRY POINTS:	CreatePlainNetCDF()
 
 STATIC FNS:	none
 
@@ -26,16 +25,9 @@ COPYRIGHT:	University Corporation for Atmospheric Research, 1996-7
 extern int dataRate;
 
 /* -------------------------------------------------------------------- */
-void SetPlainBaseTime()
-{
-  nc_put_var_long(ncid, baseTimeID, &BaseTime);
-
-}	/* END SETBASETIME */
-
-/* -------------------------------------------------------------------- */
 void CreatePlainNetCDF(FILE *fp)
 {
-  int	i, ndims, dims[3], TimeDim, RateDim;
+  int	ndims, dims[3], TimeDim, RateDim;
   char	*p;
   float	missing_val = MISSING_VALUE;
   bool	varDB = TRUE;
@@ -52,7 +44,7 @@ void CreatePlainNetCDF(FILE *fp)
    */
   nc_def_dim(ncid, "Time", NC_UNLIMITED, &TimeDim);
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   nc_def_dim(ncid, buffer, dataRate, &RateDim);
 
 
@@ -86,29 +78,20 @@ void CreatePlainNetCDF(FILE *fp)
   ndims = 1;
   dims[0] = TimeDim;
 
-  AddTimeVariables(dims);
-
-  /* Create Time variables.
+  /* Plain files have no date.  Time units are midnight of the -d or -b
+   * date, or 1970-01-01 without either, as in asc2cdf.
    */
-  for (i = 0; time_vars[i]; ++i)
+  if (strlen(FlightDate) > 0)
+    nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(FlightDate)+1, FlightDate);
+
+  if (!flightDateGiven)
     {
-    nc_def_var(ncid, time_vars[i], NC_FLOAT, 1, dims, &varid[i]);
-    nc_put_att_float(ncid, varid[i], "_FillValue", NC_FLOAT, 1, &missing_val);
-
-    const char * s1 =
-#ifdef VARDB
-        varDB ? VarDB_GetUnits(time_vars[i]) :
-#endif
-        noUnits;
-    nc_put_att_text(ncid, varid[i], "units", strlen(s1)+1, s1);
-
-    s1 =
-#ifdef VARDB
-        varDB ? VarDB_GetTitle(time_vars[i]) :
-#endif
-        noTitle;
-    nc_put_att_text(ncid, varid[i], "long_name", strlen(s1)+1, s1);
+    memset(&StartFlight, 0, sizeof(StartFlight));
+    StartFlight.tm_year = 70;
+    StartFlight.tm_mday = 1;
     }
+
+  createTime(dims);
 
 
 
@@ -132,7 +115,7 @@ void CreatePlainNetCDF(FILE *fp)
   if ((p = strtok(buffer, " \t\n")) == buffer)
     p = strtok(NULL, " \t\n");
 
-  nVariables = 3;
+  nVariables = 0;
   ndims = 2;
   dims[1] = RateDim;
 
@@ -160,8 +143,6 @@ void CreatePlainNetCDF(FILE *fp)
     ++nVariables;
     }
   while ((p = strtok(NULL, " \t\r\n")) );
-
-  nVariables -= 3;
 
   nc_enddef(ncid);
 

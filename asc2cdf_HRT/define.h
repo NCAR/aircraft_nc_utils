@@ -13,22 +13,31 @@
 #define DEFAULT_TI_LENGTH   (20)
 #define MISSING_VALUE       (-32767.0)
 
-enum InputFileType { PLAIN_FILE, NASA_AMES, NASA_LANGLEY };
+/* High-rate samples go in the slot floor(time * rate + SUBSEC_TOLERANCE).
+ * The tolerance, a fraction of one sample interval, keeps times that were
+ * rounded when written (e.g. 61289.1111 at 18 Hz) from falling one slot
+ * early.  Same value as asc2cdf.
+ */
+#define SUBSEC_TOLERANCE    (0.05)
+#define TIME_UNITS_FORMAT   "seconds since %Y-%m-%dT%H:%M:%SZ"
+
+enum InputFileType { PLAIN_FILE, NASA_AMES, NASA_LANGLEY, ICARTT };
 
 extern char	buffer[];
-extern int	ncid, varid[], nVariables, timeOffsetID, timeVarID, baseTimeID;
+extern int	ncid, varid[], nVariables, timeVarID;
 extern float	scale[], offset[], missingVals[];
-extern const char	*time_vars[];
 extern const char	*noTitle, *noUnits;
-extern const int	rateOne;
-extern time_t	BaseTime;
 extern int	BaseDataRate, dataRate;
-extern struct tm	StartFlight;
+extern struct tm	StartFlight;	// Time units: flight date, 00:00:00 UTC
+extern bool	flightDateGiven;	// -d or -b gave the flight date
+extern char	FlightDate[];		// -d date as mm/dd/yyyy, else ""
 
 extern int	SkipNlines;
 
 void CreateNASAamesNetCDF(FILE *fp);
 void CreateNASAlangNetCDF(FILE *fp);
 void CreatePlainNetCDF(FILE *fp);
-void SetNASABaseTime(void), SetPlainBaseTime(void);
-void AddTimeVariables(int dims[]);
+void CreateICARTTnetCDF(FILE *fp);
+void ReadICARTTData(FILE *fp);
+void createTime(int dims[]);
+void setTimeUnits(void);

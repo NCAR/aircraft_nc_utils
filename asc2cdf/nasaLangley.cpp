@@ -14,7 +14,7 @@ COPYRIGHT:	University Corporation for Atmospheric Research, 1996-07
 
 #include "define.h"
 
-static struct tm	StartFlight;
+extern struct tm	StartFlight;	// Shared with SetNASABaseTime().
 
 /* -------------------------------------------------------------------- */
 void CreateNASAlangNetCDF(FILE *fp)
@@ -84,7 +84,7 @@ void CreateNASAlangNetCDF(FILE *fp)
   StartFlight.tm_mon = month - 1;
   StartFlight.tm_mday = day;
 
-  sprintf(tmp, "%02d/%02d/%d", month, day, 1900 + year);
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, 1900 + year);
   status = nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
   if (status != NC_NOERR) handle_error(status);
 
@@ -94,13 +94,13 @@ void CreateNASAlangNetCDF(FILE *fp)
     sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
 
   if (year > 1900) year -= 1900;
-  sprintf(buffer, "%02d/%02d/%d", month, day, 1900 + year);
+  snprintf(buffer, BUFFSIZE, "%02d/%02d/%d", month, day, 1900 + year);
   status = nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(buffer)+1, buffer);
   if (status != NC_NOERR) handle_error(status);
 
 
   fgets(buffer, BUFFSIZE, fp);
-  sprintf(tmp, "%d", atoi(buffer));
+  snprintf(tmp, sizeof(tmp), "%d", atoi(buffer));
   status = nc_put_att_text(ncid, NC_GLOBAL, "FlightNumber", strlen(tmp)+1, tmp);
   if (status != NC_NOERR) handle_error(status);
   printf("FlightNumber: %s\n", tmp);
@@ -138,8 +138,11 @@ void CreateNASAlangNetCDF(FILE *fp)
   BaseDataRate = atoi(buffer);
 
   fgets(buffer, BUFFSIZE, fp);	/* Line 12, Data Rate (Hz)	*/
-  dataRate = atoi(buffer);
-  sprintf(buffer, "sps%d", dataRate);
+  if (atoi(buffer) >= 1)
+    dataRate = atoi(buffer);
+  else
+    fprintf(stderr, "Invalid data rate on line 12, using %d Hz.\n", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   status = nc_def_dim(ncid, buffer, dataRate, &RateDim);
   if (status != NC_NOERR) handle_error(status);
 
@@ -168,31 +171,39 @@ void CreateNASAlangNetCDF(FILE *fp)
   {
     fgets(buffer, BUFFSIZE, fp);
 
-    p = strtok(buffer, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]))
+    /* name, units, scale, offset, (2 unused), missing value.  Missing
+     * fields get defaults rather than crashing, and names and units are
+     * cut to fit their buffers.
+     */
+    p = strtok(buffer, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(name)-1; ++j)
+      if (isalnum((unsigned char)p[j]))
         name[cnt++] = p[j];
 
     name[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(name, sizeof(name), "VAR%zu", i+1);
 
-    p = strtok(NULL, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]) || p[j] == '/')
+    p = strtok(NULL, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(units)-1; ++j)
+      if (isalnum((unsigned char)p[j]) || p[j] == '/')
         units[cnt++] = p[j];
 
     units[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(units, sizeof(units), "%s", noUnits);
 
 
-    p = strtok(NULL, "\t ,");
-    scale[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    scale[i] = p ? atof(p) : 1.0;
 
-    p = strtok(NULL, "\t ,");
-    offset[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    offset[i] = p ? atof(p) : 0.0;
 
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    missingVals[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    missingVals[i] = p ? atof(p) : MISSING_VALUE;
 
 
     if (verbose)

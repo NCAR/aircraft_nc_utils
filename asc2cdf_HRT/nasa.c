@@ -157,7 +157,7 @@ void CreateNASANetCDF(FILE *fp)
     nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);
     p = VarDB_GetTitle(buffer);
     nc_put_att_text(ncid, varid[i], "long_name", strlen(p)+1, p);
-    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &orate);
+    nc_put_att_int(ncid, varid[i], "SampledRate", NC_INT, 1, &orate);
     nc_put_att_float(ncid, varid[i], "MissingValue", NC_FLOAT, 1, &missing_val);
     }
 
@@ -286,7 +286,7 @@ void CreateNASANetCDF(FILE *fp)
     nc_put_att_text(ncid, varid[i+3], "units", strlen(p)+1, p);
     p = titles[i];
     nc_put_att_text(ncid, varid[i+3], "long_name", strlen(p)+1, p);
-    nc_put_att_int(ncid, varid[i+3], "OutputRate", NC_INT, 1, &orate);
+    nc_put_att_int(ncid, varid[i+3], "SampledRate", NC_INT, 1, &orate);
     nc_put_att_float(ncid,varid[i+3], "MissingValue",NC_FLOAT, 1, &missing_val);
 
     free(units[i]);
