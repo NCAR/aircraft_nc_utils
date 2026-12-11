@@ -632,7 +632,7 @@ void Usage()
   printf("  -i\tIncoming format is ICARTT (this has mostly superceeded Ames and Langely)\n");
   printf("  -m\tIncoming time column is seconds since midnight (Above formats engage this)\n");
   printf("  -h\tIncoming file is a histogram\n");
-  printf("  -n\tDo not produce RAF/nimbus netCDF conventions\n");
+  printf("  -n\tAmes only: _FillValue is the file's missing value, not -32767\n");
 
   printf("  -r n\tIncoming sample rate, for rates faster than 1 per second\n");
   printf("  -s n\tSkip n lines from the file before decoding data (skip header)\n");
