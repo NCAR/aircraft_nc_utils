@@ -301,7 +301,7 @@ void CreateNASAamesNetCDF(FILE *fp)
     p = titles[i];
     nc_put_att_text(ncid, varid[i], "long_name", strlen(p)+1, p);
     nc_put_att_int(ncid, varid[i], "SampledRate", NC_INT, 1, &dataRate);
-    nc_put_att_float(ncid,varid[i], "MissingValue",NC_FLOAT, 1, &missing_val);
+    nc_put_att_float(ncid, varid[i], "_FillValue", NC_FLOAT, 1, &missing_val);
 
     free(units[i]);
     free(titles[i]);
