@@ -416,11 +416,12 @@ void CreateNASAamesNetCDF(FILE *fp)
     if (verbose)
       printf("Adding variable [%s] with units of [%s]\n", p, units[0]);
 
-    //Under RAF conventions, missing is always set to -32767
-    if (RAFconventions)
-      missingVals[i]=missing_val;
-
-    status = nc_put_att_float(ncid,varid[i], "_FillValue",NC_FLOAT, 1, &missingVals[i]);
+    /* Under RAF conventions _FillValue is -32767; otherwise it is the
+     * file's missing value.  missingVals[] keeps the file's value either
+     * way, since the data loop compares against it.
+     */
+    status = nc_put_att_float(ncid,varid[i], "_FillValue",NC_FLOAT, 1,
+                RAFconventions ? &missing_val : &missingVals[i]);
     if (status != NC_NOERR) handle_error(status);
     p = units[i];
     status = nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);
@@ -476,12 +477,11 @@ void CreateNASAamesNetCDF(FILE *fp)
       status = nc_def_var(ncid, p, NC_FLOAT, ndims, dims, &varid[i]);
       if (status != NC_NOERR) handle_error(status);
 
-      //Under RAF conventions, missing is always set to -32767
-      if (RAFconventions)
-        missingVals[i]=missing_val;
-
-
-      status = nc_put_att_float(ncid,varid[i], "_FillValue",NC_FLOAT, 1, &missingVals[i]);
+      /* Under RAF conventions _FillValue is -32767; otherwise it is the
+       * file's missing value.  missingVals[] keeps the file's value.
+       */
+      status = nc_put_att_float(ncid,varid[i], "_FillValue",NC_FLOAT, 1,
+                  RAFconventions ? &missing_val : &missingVals[i]);
       if (status != NC_NOERR) handle_error(status);
       p = units[i];
       status = nc_put_att_text(ncid, varid[i], "units", strlen(p)+1, p);

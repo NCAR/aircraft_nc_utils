@@ -241,8 +241,16 @@ int main(int argc, char *argv[])
 
         if (fileType != PLAIN_FILE)
         {
+          /* Missing data gets the variable's _FillValue: -32767, except
+           * for Ames files under -n, which keep the file's missing value.
+           */
           if (dataValue == missingVals[i])
-            dataValue = MISSING_VALUE;
+          {
+            if (fileType == NASA_AMES && !RAFconventions)
+              dataValue = missingVals[i];
+            else
+              dataValue = MISSING_VALUE;
+          }
           else
             dataValue = dataValue * scale[i] + offset[i];
         }
