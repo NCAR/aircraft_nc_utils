@@ -22,8 +22,10 @@ COPYRIGHT:	University Corporation for Atmospheric Research, 1996-2024
 #include <raf/vardb.h>
 #endif
 
-const char *timeUnitsFormat = "seconds since %F %T %z";
-const char *baseTimeUnits = "seconds since 1970-01-01 00:00:00 +0000";
+/* Time units are ISO 8601 UTC, e.g. "seconds since 2026-05-04T00:00:00Z".
+ */
+const char *timeUnitsFormat = "seconds since %Y-%m-%dT%H:%M:%SZ";
+const char *baseTimeUnits = "seconds since 1970-01-01T00:00:00Z";
 
 /* -------------------------------------------------------------------- */
 void SetPlainBaseTime()

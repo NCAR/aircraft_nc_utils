@@ -14,7 +14,7 @@ COPYRIGHT:	University Corporation for Atmospheric Research, 1996-07
 
 #include "define.h"
 
-static struct tm	StartFlight;
+extern struct tm	StartFlight;	// Shared with SetNASABaseTime().
 
 /* -------------------------------------------------------------------- */
 void CreateNASAlangNetCDF(FILE *fp)
@@ -168,31 +168,39 @@ void CreateNASAlangNetCDF(FILE *fp)
   {
     fgets(buffer, BUFFSIZE, fp);
 
-    p = strtok(buffer, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]))
+    /* name, units, scale, offset, (2 unused), missing value.  Missing
+     * fields get defaults rather than crashing, and names and units are
+     * cut to fit their buffers.
+     */
+    p = strtok(buffer, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(name)-1; ++j)
+      if (isalnum((unsigned char)p[j]))
         name[cnt++] = p[j];
 
     name[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(name, sizeof(name), "VAR%zu", i+1);
 
-    p = strtok(NULL, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]) || p[j] == '/')
+    p = strtok(NULL, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(units)-1; ++j)
+      if (isalnum((unsigned char)p[j]) || p[j] == '/')
         units[cnt++] = p[j];
 
     units[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(units, sizeof(units), "%s", noUnits);
 
 
-    p = strtok(NULL, "\t ,");
-    scale[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    scale[i] = p ? atof(p) : 1.0;
 
-    p = strtok(NULL, "\t ,");
-    offset[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    offset[i] = p ? atof(p) : 0.0;
 
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    missingVals[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    missingVals[i] = p ? atof(p) : MISSING_VALUE;
 
 
     if (verbose)

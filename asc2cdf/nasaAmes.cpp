@@ -22,23 +22,21 @@ struct tm	StartFlight;
 void *GetMemory(size_t nbytes);
 
 /* -------------------------------------------------------------------- */
+/* BaseTime is midnight UTC of the flight date the reader put in
+ * StartFlight; Time is seconds since then.
+ */
 void SetNASABaseTime(int hour, int min, int sec)
 {
-  struct tm	*gt;
   char buff[512];
 
   StartFlight.tm_hour	= 0;
   StartFlight.tm_min	= 0;
   StartFlight.tm_sec	= 0;
-  StartFlight.tm_isdst	= -1;
+  StartFlight.tm_isdst	= 0;
 
-  BaseTime = mktime(&StartFlight);
-  gt = gmtime(&BaseTime);
-  StartFlight.tm_hour += StartFlight.tm_hour - gt->tm_hour;
+  BaseTime = timegm(&StartFlight);
 
-  BaseTime = mktime(&StartFlight);
-
-  strftime(buff, 128, "seconds since %F %T %z", &StartFlight);
+  strftime(buff, sizeof(buff), timeUnitsFormat, &StartFlight);
 
   status = nc_put_att_text(ncid, timeVarID, "units", strlen(buff)+1, buff);
   if (status != NC_NOERR) handle_error(status);
