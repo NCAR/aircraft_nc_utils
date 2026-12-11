@@ -205,7 +205,7 @@ dataRate = 18;
       }
     nc_put_att_text(ncid, varid[i], "units", strlen(units)+1, units);
     nc_put_att_text(ncid, varid[i], "long_name", strlen(noTitle)+1, noTitle);
-    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &dataRate);
+    nc_put_att_int(ncid, varid[i], "SampledRate", NC_INT, 1, &dataRate);
     nc_put_att_float(ncid,varid[i], "MissingValue",NC_FLOAT, 1, &missingVal);
     }
 

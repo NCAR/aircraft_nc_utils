@@ -294,7 +294,7 @@ void CreateICARTTnetCDF(FILE *fp)
     if (stdNames[i].length())
       nc_put_att_text(ncid, varid[i], "standard_name",
 		stdNames[i].length()+1, stdNames[i].c_str());
-    nc_put_att_int(ncid, varid[i], "OutputRate", NC_INT, 1, &dataRate);
+    nc_put_att_int(ncid, varid[i], "SampledRate", NC_INT, 1, &dataRate);
     }
 
   nc_enddef(ncid);
