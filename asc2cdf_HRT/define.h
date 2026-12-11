@@ -12,6 +12,13 @@
 #define MAX_VARS            500
 #define DEFAULT_TI_LENGTH   (20)
 #define MISSING_VALUE       (-32767.0)
+
+/* High-rate samples go in the slot floor(time * rate + SUBSEC_TOLERANCE).
+ * The tolerance, a fraction of one sample interval, keeps times that were
+ * rounded when written (e.g. 61289.1111 at 18 Hz) from falling one slot
+ * early.  Same value as asc2cdf.
+ */
+#define SUBSEC_TOLERANCE    (0.05)
 #define TIME_UNITS_FORMAT   "seconds since %Y-%m-%dT%H:%M:%SZ"
 
 enum InputFileType { PLAIN_FILE, NASA_AMES, NASA_LANGLEY, ICARTT };

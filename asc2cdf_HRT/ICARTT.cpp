@@ -327,10 +327,10 @@ void ReadICARTTData(FILE *fp)
     if ((p = strtok(buffer, ", \t\r\n")) == NULL)
       continue;
 
-    /* Slot number at dataRate; the small epsilon guards against values
-     * such as x.3 being stored as x.2999999.
+    /* Slot number at dataRate.  The tolerance keeps rounded times (and
+     * values such as x.3 stored as x.2999999) from falling a slot early.
      */
-    long slot = (long)floor(atof(p) * dataRate + 1.0e-4);
+    long slot = (long)floor(atof(p) * dataRate + SUBSEC_TOLERANCE);
     long rec = slot / dataRate - firstSecond;
     int  hz = (int)(slot % dataRate);
 
