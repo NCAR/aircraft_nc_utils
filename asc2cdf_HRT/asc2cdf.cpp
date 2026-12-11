@@ -54,7 +54,8 @@ static int ProcessArgv(int argc, char **argv);
 int main(int argc, char *argv[])
 {
   int	i, hz, hour, minute, second, currSecond, firstSecond = 0, timeValue;
-  int	startHour, startMinute, startSecond;
+  int	startHour, startMinute, startSecond, shortRows = 0;
+  bool	rowShort;
   char	*p;
   float	dataValue;
   size_t	index[2];
@@ -130,10 +131,13 @@ int main(int argc, char *argv[])
     if (strlen(buffer) < 2)
       continue;
 
-    p = strtok(buffer, ", \t");
+    p = strtok(buffer, ", \t\r\n");
 
-    if (fileType == NASA_LANGLEY)	/* Skip Julian day	*/
-      p = strtok(NULL, ", \t");
+    if (fileType == NASA_LANGLEY && p)	/* Skip Julian day	*/
+      p = strtok(NULL, ", \t\r\n");
+
+    if (p == NULL)	/* Blank line, or no time column.	*/
+      continue;
 
 
     if (sexSinceMidnight)
@@ -182,35 +186,54 @@ int main(int argc, char *argv[])
 
     for (hz = 0; hz < dataRate; ++hz)
       {
+      rowShort = false;
+
       for (i = 0; i < nVariables; ++i)
         {
-        p = strtok(NULL, ", \t\r\n");
-        dataValue = atof(p);
-
-        if (fileType != PLAIN_FILE)
+        /* A row with fewer values than variables gets MISSING_VALUE for
+         * the rest, as in asc2cdf.
+         */
+        if ((p = strtok(NULL, ", \t\r\n")) == NULL)
           {
-          if (dataValue == missingVals[i])
-            dataValue = MISSING_VALUE;
-          else
-            dataValue = dataValue * scale[i] + offset[i];
+          rowShort = true;
+          dataValue = MISSING_VALUE;
+          }
+        else
+          {
+          dataValue = atof(p);
+
+          if (fileType != PLAIN_FILE)
+            {
+            if (dataValue == missingVals[i])
+              dataValue = MISSING_VALUE;
+            else
+              dataValue = dataValue * scale[i] + offset[i];
+            }
           }
 
         index[0] = nRecords; index[1] = hz;
         nc_put_var1_float(ncid, varid[i], index, &dataValue);
         }
 
+      if (rowShort)
+        ++shortRows;
+
       if (hz != dataRate-1)
         if (fgets(buffer, BUFFSIZE, inFP) == NULL)
           break;
 
-      p = strtok(buffer, ", \t");
+      p = strtok(buffer, ", \t\r\n");
 
-      if (fileType == NASA_LANGLEY)	/* Skip Julian day	*/
-        p = strtok(NULL, ", \t");
+      if (fileType == NASA_LANGLEY && p)	/* Skip Julian day	*/
+        p = strtok(NULL, ", \t\r\n");
       }
 
     ++nRecords;
     }
+
+  if (shortRows)
+    fprintf(stderr, "%d rows had fewer than %d data values; the rest were set to missing.\n",
+	shortRows, nVariables);
 
 
   snprintf(buffer, BUFFSIZE, "%02d:%02d:%02d-%02d:%02d:%02d",
