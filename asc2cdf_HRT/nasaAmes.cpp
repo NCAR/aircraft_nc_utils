@@ -27,21 +27,16 @@ char *GetMemory(size_t nbytes);
 };
 
 /* -------------------------------------------------------------------- */
+/* Write base_time for the Ames, Langley and ICARTT readers.  Each sets
+ * StartFlight to the flight date plus the first data second (UTC), which
+ * is also what the Time units use, so base_time and Time agree.
+ */
 void SetNASABaseTime()
 {
-  struct tm	*gt;
+  BaseTime = timegm(&StartFlight);
 
-  StartFlight.tm_hour	= 0;
-  StartFlight.tm_min	= 0;
-  StartFlight.tm_sec	= 0;
-  StartFlight.tm_isdst	= -1;
-
-  BaseTime = mktime(&StartFlight);
-  gt = gmtime(&BaseTime);
-  StartFlight.tm_hour += StartFlight.tm_hour - gt->tm_hour;
-
-  BaseTime = mktime(&StartFlight);
-  nc_put_var_long(ncid, baseTimeID, &BaseTime);
+  int bt = (int)BaseTime;
+  nc_put_var_int(ncid, baseTimeID, &bt);
 
 }	/* END SETNASABASETIME */
 
@@ -112,9 +107,10 @@ void CreateNASAamesNetCDF(FILE *fp)
 
   fgets(buffer, BUFFSIZE, fp);
   sscanf(buffer, "%d %d %d", &year, &month, &day);
-  StartFlight.tm_mon = year;
-  StartFlight.tm_mday = month;
-  StartFlight.tm_year = day;
+  memset(&StartFlight, 0, sizeof(StartFlight));
+  StartFlight.tm_year = year - 1900;
+  StartFlight.tm_mon = month - 1;
+  StartFlight.tm_mday = day;
 
   snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, year);
   nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
@@ -122,6 +118,26 @@ void CreateNASAamesNetCDF(FILE *fp)
   sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
   snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, year);
   nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(tmp)+1, tmp);
+
+
+  /* Time is written as seconds from the first data record, so start
+   * base_time and the Time units there.  Peek at the first data line.
+   */
+  {
+  long pos = ftell(fp);
+
+  rewind(fp);
+  for (i = 0; i < SkipNlines; ++i)
+    fgets(buffer, BUFFSIZE, fp);
+
+  while (fgets(buffer, BUFFSIZE, fp) && strspn(buffer, " \t\r\n") == strlen(buffer))
+    ;
+
+  StartFlight.tm_sec = atoi(buffer);
+  BaseTime = timegm(&StartFlight);	// Also normalizes StartFlight.
+
+  fseek(fp, pos, SEEK_SET);
+  }
 
 
   fgets(buffer, BUFFSIZE, fp);
@@ -199,7 +215,7 @@ void CreateNASAamesNetCDF(FILE *fp)
     titles[i] = GetMemory(strlen(buffer)+1);
     strcpy(titles[i], buffer);
 
-    if ( (p = strchr(buffer, '(')) && (p1 = strchr(buffer, ')')))
+    if ( (p = strrchr(buffer, '(')) && (p1 = strrchr(buffer, ')')) && p1 > p)
       {
       units[i] = GetMemory(p1 - p + 1);
       *p1 = '\0';
@@ -249,7 +265,7 @@ void CreateNASAamesNetCDF(FILE *fp)
       titles[i] = GetMemory(strlen(buffer)+1);
       strcpy(titles[i], buffer);
 
-      if ( (p = strchr(buffer, '(')) && (p1 = strchr(buffer, ')')))
+      if ( (p = strrchr(buffer, '(')) && (p1 = strrchr(buffer, ')')) && p1 > p)
         {
         units[i] = GetMemory(p1 - p + 1);
         *p1 = '\0';
@@ -264,19 +280,69 @@ void CreateNASAamesNetCDF(FILE *fp)
     }
 
 
+  /* Strip the trailing "(units)" from each title; what is left is the
+   * long_name.
+   */
+  for (i = 0; i < nVariables; ++i)
+    {
+    if ( (p1 = strrchr(titles[i], '(')) && strchr(p1, ')') )
+      *p1 = '\0';
+    for (p1 = titles[i] + strlen(titles[i]);
+         p1 > titles[i] && isspace((unsigned char)p1[-1]); )
+      *--p1 = '\0';
+    }
+
+
+  /* Variable names come from the column header (last header line) when
+   * it has one name per column, e.g. "Time LWC3 PSA SYNCH".  Otherwise
+   * fall back to the title, with characters netCDF won't accept in a
+   * name replaced.
+   */
+  char *names[MAX_VARS];
+  int nNames = 0;
+
   rewind(fp);
   for (i = 0; i < SkipNlines; ++i)
     fgets(buffer, BUFFSIZE, fp);
 
-//  p = strtok(buffer, " \t");
+  for (p1 = strtok(buffer, " ,\t\r\n"); p1; p1 = strtok(NULL, " ,\t\r\n"))
+    if (nNames < MAX_VARS)
+      names[nNames++] = p1;
+
+  bool useColumnNames = (nNames == nVariables + 1);
+  if (!useColumnNames)
+    fprintf(stderr, "Column header has %d names, expected %d; using titles for variable names.\n",
+	nNames, nVariables + 1);
+
+
+  /* Data variables are [Time][spsNN].
+   */
+  ndims = 2;
+  dims[1] = RateDim;
 
   for (i = 0; i < nVariables; ++i)
     {
-//    p = strtok(NULL, " \t\n");
-//    nc_def_var(ncid, p, NC_FLOAT, ndims, dims, &varid[i+3]);
-*(strchr(titles[i], '(') -1) = '\0';
-    nc_def_var(ncid, titles[i], NC_FLOAT, ndims, dims, &varid[i+3]);
-printf("%s\n", titles[i]);
+    char name[256];
+
+    if (useColumnNames)
+      snprintf(name, sizeof(name), "%s", names[i+1]);
+    else
+      {
+      snprintf(name, sizeof(name), "%s", titles[i]);
+      for (p1 = name; *p1; ++p1)
+        if (*p1 == '/')
+          *p1 = '_';
+      }
+
+    if (name[0] == '\0')
+      snprintf(name, sizeof(name), "VAR%d", i+1);
+
+    if (nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i+3]) != NC_NOERR)
+      {
+      fprintf(stderr, "Can't create variable [%s].\n", name);
+      exit(1);
+      }
+    printf("Adding variable [%s] with units of [%s]\n", name, units[i]);
     p = units[i];
     nc_put_att_text(ncid, varid[i+3], "units", strlen(p)+1, p);
     p = titles[i];

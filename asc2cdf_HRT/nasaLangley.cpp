@@ -67,18 +67,54 @@ void CreateNASAlangNetCDF(FILE *fp)
   buffer[strlen(buffer)-1] = '\0';
   nc_put_att_text(ncid, NC_GLOBAL, "ProjectName", strlen(buffer)+1, buffer);
 
+  /* Dates may be comma or space separated, with 4 or 2 digit (19xx) years.
+   */
   fgets(buffer, BUFFSIZE, fp);
-  sscanf(buffer, "%d %d %d", &year, &month, &day);
-  StartFlight.tm_mon = year;
-  StartFlight.tm_mday = month;
-  StartFlight.tm_year = day;
+  if (strchr(buffer, ','))
+    sscanf(buffer, "%d , %d , %d", &year, &month, &day);
+  else
+    sscanf(buffer, "%d %d %d", &year, &month, &day);
 
-  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, year);
+  if (year > 1900) year -= 1900;
+  memset(&StartFlight, 0, sizeof(StartFlight));
+  StartFlight.tm_year = year;
+  StartFlight.tm_mon = month - 1;
+  StartFlight.tm_mday = day;
+
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, 1900 + year);
   nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
 
-  sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
-  snprintf(buffer, BUFFSIZE, "%02d/%02d/%d", month, day, year);
+  if (strchr(buffer, ','))
+    sscanf(buffer, "%*d , %*d , %*d , %d , %d , %d", &year, &month, &day);
+  else
+    sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
+
+  if (year > 1900) year -= 1900;
+  snprintf(buffer, BUFFSIZE, "%02d/%02d/%d", month, day, 1900 + year);
   nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(buffer)+1, buffer);
+
+
+  /* Time is written as seconds from the first data record, so start
+   * base_time and the Time units there.  Peek at the first data line,
+   * which is: Julian day, seconds since midnight, data...
+   */
+  {
+  long pos = ftell(fp);
+
+  rewind(fp);
+  for (i = 0; i < (size_t)SkipNlines; ++i)
+    fgets(buffer, BUFFSIZE, fp);
+
+  while (fgets(buffer, BUFFSIZE, fp) && strspn(buffer, " \t\r\n") == strlen(buffer))
+    ;
+
+  strtok(buffer, ", \t");			// Julian day
+  if ((p = strtok(NULL, ", \t")) != NULL)	// Seconds since midnight
+    StartFlight.tm_sec = atoi(p);
+  BaseTime = timegm(&StartFlight);	// Also normalizes StartFlight.
+
+  fseek(fp, pos, SEEK_SET);
+  }
 
 
   fgets(buffer, BUFFSIZE, fp);
@@ -159,36 +195,47 @@ dataRate = 18;
     {
     fgets(buffer, BUFFSIZE, fp);
 
-    p = strtok(buffer, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]))
+    /* name, units, scale, offset, (2 unused), missing value.  Missing
+     * fields get defaults rather than crashing.
+     */
+    p = strtok(buffer, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(name)-1; ++j)
+      if (isalnum((unsigned char)p[j]))
         name[cnt++] = p[j];
 
     name[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(name, sizeof(name), "VAR%zu", i+1);
 
-    p = strtok(NULL, "\t ,");
-    for (cnt = j = 0; j < strlen(p) && j < 16; ++j)
-      if (isalnum(p[j]) || p[j] == '/')
+    p = strtok(NULL, "\t ,\r\n");
+    for (cnt = j = 0; p && p[j] && cnt < sizeof(units)-1; ++j)
+      if (isalnum((unsigned char)p[j]) || p[j] == '/')
         units[cnt++] = p[j];
 
     units[cnt] = '\0';
+    if (cnt == 0)
+      snprintf(units, sizeof(units), "%s", noUnits);
 
 
-    p = strtok(NULL, "\t ,");
-    scale[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    scale[i] = p ? atof(p) : 1.0;
 
-    p = strtok(NULL, "\t ,");
-    offset[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    offset[i] = p ? atof(p) : 0.0;
 
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    p = strtok(NULL, "\t ,");
-    missingVals[i] = atof(p);
+    p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    if (p) p = strtok(NULL, "\t ,\r\n");
+    missingVals[i] = p ? atof(p) : MISSING_VALUE;
 
 
-printf("Adding variable %s with units of %s\n", name, units);
+    printf("Adding variable [%s] with units of [%s]\n", name, units);
 
-    nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i+3]);
+    if (nc_def_var(ncid, name, NC_FLOAT, ndims, dims, &varid[i+3]) != NC_NOERR)
+      {
+      fprintf(stderr, "Can't create variable [%s].\n", name);
+      exit(1);
+      }
     nc_put_att_text(ncid, varid[i+3], "units", strlen(units)+1, units);
     nc_put_att_text(ncid, varid[i+3], "long_name", strlen(noTitle)+1, noTitle);
     nc_put_att_int(ncid, varid[i+3], "OutputRate", NC_INT, 1, &dataRate);

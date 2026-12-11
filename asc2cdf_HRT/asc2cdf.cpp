@@ -104,6 +104,7 @@ int main(int argc, char *argv[])
 
     case ICARTT:
       CreateICARTTnetCDF(inFP);
+      SetNASABaseTime();
       break;
     }
 

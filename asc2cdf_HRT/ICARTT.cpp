@@ -312,9 +312,6 @@ void CreateICARTTnetCDF(FILE *fp)
 
   nc_enddef(ncid);
 
-  int bt = (int)BaseTime;
-  nc_put_var_int(ncid, baseTimeID, &bt);
-
 }	/* END CREATEICARTTNETCDF */
 
 /* -------------------------------------------------------------------- */
