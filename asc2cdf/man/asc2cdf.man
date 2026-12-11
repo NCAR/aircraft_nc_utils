@@ -4,7 +4,7 @@
 .SH NAME
 asc2cdf \- ASCII to netCDF converter
 .SH SYNOPSIS
-asc2cdf [-d yyyy-mm-dd] [-b time_t] [-g globalAttrFile] [-a] [-i] [-l] [-m] [-r
+asc2cdf [-d yyyy-mm-dd] [-b time_t] [-g globalAttrFile] [-a] [-i] [-l] [-m] [-n] [-r
 n] [-s n] [-v] [-h] [-:] ASCII_file netCDF_file
 .SH DESCRIPTION
 .B asc2cdf 
@@ -63,6 +63,12 @@ This option is ignored if -a or -l option has been specified.  The default is 1.
 The -m option tells asc2cdf that time in the left column will be in
 seconds since midnight format (with rounding).  This is automatically
 turned on with the -a or -l option.
+.PP
+Missing values in the input file are written as the variable's _FillValue.
+By default (RAF conventions) _FillValue is -32767.  The -n option turns off
+RAF conventions for NASA Ames (-a) files: each variable's _FillValue is the
+missing value given in the Ames header, and missing data keeps that value.
+Other formats always use -32767.
 .PP
 The -v option is for verbose, and outputs some debugging type information.
 .PP
