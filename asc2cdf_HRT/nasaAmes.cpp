@@ -60,7 +60,7 @@ void CreateNASAamesNetCDF(FILE *fp)
    */
   nc_def_dim(ncid, "Time", NC_UNLIMITED, &TimeDim);
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   nc_def_dim(ncid, buffer, dataRate, &RateDim);
 
 
@@ -116,11 +116,11 @@ void CreateNASAamesNetCDF(FILE *fp)
   StartFlight.tm_mday = month;
   StartFlight.tm_year = day;
 
-  sprintf(tmp, "%02d/%02d/%d", month, day, year);
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, year);
   nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
 
   sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
-  sprintf(tmp, "%02d/%02d/%d", month, day, year);
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, year);
   nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(tmp)+1, tmp);
 
 
