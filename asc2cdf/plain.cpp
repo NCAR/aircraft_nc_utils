@@ -87,7 +87,7 @@ void CreatePlainNetCDF(FILE *fp)
   status = nc_def_dim(ncid, "Time", NC_UNLIMITED, &TimeDim);
   if (status != NC_NOERR) handle_error(status);
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   status = nc_def_dim(ncid, buffer, dataRate, &RateDim);
   if (status != NC_NOERR) handle_error(status);
 

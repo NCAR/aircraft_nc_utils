@@ -52,7 +52,7 @@ void CreatePlainNetCDF(FILE *fp)
    */
   nc_def_dim(ncid, "Time", NC_UNLIMITED, &TimeDim);
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   nc_def_dim(ncid, buffer, dataRate, &RateDim);
 
 

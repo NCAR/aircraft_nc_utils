@@ -73,16 +73,16 @@ void CreateNASAlangNetCDF(FILE *fp)
   StartFlight.tm_mday = month;
   StartFlight.tm_year = day;
 
-  sprintf(tmp, "%02d/%02d/%d", month, day, year);
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, year);
   nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
 
   sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
-  sprintf(buffer, "%02d/%02d/%d", month, day, year);
+  snprintf(buffer, BUFFSIZE, "%02d/%02d/%d", month, day, year);
   nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(buffer)+1, buffer);
 
 
   fgets(buffer, BUFFSIZE, fp);
-  sprintf(tmp, "%d", atoi(buffer));
+  snprintf(tmp, sizeof(tmp), "%d", atoi(buffer));
   nc_put_att_text(ncid, NC_GLOBAL, "FlightNumber", strlen(tmp)+1, tmp);
 
   /* Time segments.  Will be updated later.
@@ -117,7 +117,7 @@ void CreateNASAlangNetCDF(FILE *fp)
   dataRate = atoi(buffer);
 dataRate = 18;
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   nc_def_dim(ncid, buffer, dataRate, &RateDim);
 
   if (dataRate > 1)

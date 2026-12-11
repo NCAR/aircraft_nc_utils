@@ -52,7 +52,7 @@ void CreateBADCnetCDF(FILE *fp)
   status = nc_def_dim(ncid, "Time", NC_UNLIMITED, &TimeDim);
   if (status != NC_NOERR) handle_error(status);
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   status = nc_def_dim(ncid, buffer, dataRate, &RateDim);
   if (status != NC_NOERR) handle_error(status);
 
@@ -167,7 +167,7 @@ void CreateBADCnetCDF(FILE *fp)
 	   // Parse out year, month, day and write to time struct for use in calculating
 	   // basetime in asc2cdf.c
 	   sscanf(value, "%d-%d-%d",&year, &month, &day);
-	   sprintf(value,"%d/%d/%d",month, day, year);
+	   snprintf(value, BUFFSIZE - (value - buffer), "%d/%d/%d",month, day, year);
 	   status = nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(value)+1, value);
            if (status != NC_NOERR) handle_error(status);
 
@@ -333,7 +333,7 @@ void defVectorDim(int numVars, int *ndims, int dims[3])
    // set 3rd dimension (if not already set for another histo var)
    // In other words, once have Vector27, don't want to define it
    // again, but can define Vector10, or whatever.
-   sprintf(buffer, "Vector%d", numVars);
+   snprintf(buffer, BUFFSIZE, "Vector%d", numVars);
 
    status = nc_inq_dimid(ncid,buffer,&dimid);
    if (status == -46) // Invalid dimension id or name, e.g dim doesn't exist

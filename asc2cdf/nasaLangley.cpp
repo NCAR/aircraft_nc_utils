@@ -84,7 +84,7 @@ void CreateNASAlangNetCDF(FILE *fp)
   StartFlight.tm_mon = month - 1;
   StartFlight.tm_mday = day;
 
-  sprintf(tmp, "%02d/%02d/%d", month, day, 1900 + year);
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, 1900 + year);
   status = nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
   if (status != NC_NOERR) handle_error(status);
 
@@ -94,13 +94,13 @@ void CreateNASAlangNetCDF(FILE *fp)
     sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
 
   if (year > 1900) year -= 1900;
-  sprintf(buffer, "%02d/%02d/%d", month, day, 1900 + year);
+  snprintf(buffer, BUFFSIZE, "%02d/%02d/%d", month, day, 1900 + year);
   status = nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(buffer)+1, buffer);
   if (status != NC_NOERR) handle_error(status);
 
 
   fgets(buffer, BUFFSIZE, fp);
-  sprintf(tmp, "%d", atoi(buffer));
+  snprintf(tmp, sizeof(tmp), "%d", atoi(buffer));
   status = nc_put_att_text(ncid, NC_GLOBAL, "FlightNumber", strlen(tmp)+1, tmp);
   if (status != NC_NOERR) handle_error(status);
   printf("FlightNumber: %s\n", tmp);
@@ -139,7 +139,7 @@ void CreateNASAlangNetCDF(FILE *fp)
 
   fgets(buffer, BUFFSIZE, fp);	/* Line 12, Data Rate (Hz)	*/
   dataRate = atoi(buffer);
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   status = nc_def_dim(ncid, buffer, dataRate, &RateDim);
   if (status != NC_NOERR) handle_error(status);
 

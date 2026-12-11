@@ -45,7 +45,7 @@ void CreateICARTTnetCDF(FILE *fp)
   status = nc_def_dim(ncid, "Time", NC_UNLIMITED, &TimeDim);
   if (status != NC_NOERR) handle_error(status);
 
-  sprintf(buffer, "sps%d", dataRate);
+  snprintf(buffer, BUFFSIZE, "sps%d", dataRate);
   status = nc_def_dim(ncid, buffer, dataRate, &RateDim);
   if (status != NC_NOERR) handle_error(status);
 
@@ -136,7 +136,7 @@ void CreateICARTTnetCDF(FILE *fp)
   StartFlight.tm_mon = month - 1;
   StartFlight.tm_mday = day;
 
-  sprintf(tmp, "%02d/%02d/%d", month, day, 1900 + year);
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, 1900 + year);
   status = nc_put_att_text(ncid, NC_GLOBAL, "FlightDate", strlen(tmp)+1, tmp);
   if (status != NC_NOERR) handle_error(status);
 
@@ -148,7 +148,7 @@ void CreateICARTTnetCDF(FILE *fp)
     sscanf(buffer, "%*d %*d %*d %d %d %d", &year, &month, &day);
 
   if (year > 1900) year -= 1900;
-  sprintf(tmp, "%02d/%02d/%d", month, day, 1900 + year);
+  snprintf(tmp, sizeof(tmp), "%02d/%02d/%d", month, day, 1900 + year);
   status = nc_put_att_text(ncid, NC_GLOBAL, "DateProcessed", strlen(tmp)+1, tmp);
   if (status != NC_NOERR) handle_error(status);
 
@@ -201,7 +201,7 @@ void CreateICARTTnetCDF(FILE *fp)
 
   if (histogram)
   {
-    sprintf(buffer, "Vector%d", nVariables+1);
+    snprintf(buffer, BUFFSIZE, "Vector%d", nVariables+1);
     status = nc_def_dim(ncid, buffer, nVariables+1, &VectorDim);
     if (status != NC_NOERR) handle_error(status);
     dims[2] = VectorDim;

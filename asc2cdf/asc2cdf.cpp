@@ -364,7 +364,7 @@ int main(int argc, char *argv[])
   nc_redef(ncid);
   SetPlainBaseTime();
 
-  sprintf(buffer, "%02d:%02d:%02d-%02d:%02d:%02d",
+  snprintf(buffer, BUFFSIZE, "%02d:%02d:%02d-%02d:%02d:%02d",
           startHour, startMinute, startSecond, hour, minute, second);
 
   status = nc_put_att_text(ncid, NC_GLOBAL, "TimeInterval", strlen(buffer)+1, buffer);
@@ -422,7 +422,7 @@ static int ProcessArgv(int argc, char **argv)
         strptime(argv[++i], "%F", &tm);
         tm.tm_hour = tm.tm_min = tm.tm_sec = 0;
         BaseTime = mktime(&tm);
-        sprintf(FlightDate, "%02d/%02d/%4d", tm.tm_mon+1, tm.tm_mday, tm.tm_year+1900);
+        snprintf(FlightDate, sizeof(FlightDate), "%02d/%02d/%4d", tm.tm_mon+1, tm.tm_mday, tm.tm_year+1900);
         }
         break;
 
