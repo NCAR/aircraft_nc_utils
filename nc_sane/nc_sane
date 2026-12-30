@@ -68,7 +68,7 @@ class ncSane():
                 - datetime.combine(self.d, self.start)
             # store other netcdf information for use by other functions
             # limit reading of netcdf to this function
-            self.time = self.ds.dims['Time']
+            self.time = self.ds.sizes['Time']
             self.timeformat = self.ds['Time'].attrs['strptime_format']
 
             # determine the lists of count and conc vars from file
