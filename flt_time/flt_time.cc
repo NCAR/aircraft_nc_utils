@@ -1,6 +1,8 @@
 #include <iomanip>
 #include <iostream>
 
+#include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <ctime>
 #include <cstring>
@@ -102,7 +104,7 @@ main(int argc, char *argv[])
   if (argc < 2)
   {
     cerr << "Print out take-off and landing times from a netCDF file. Uses weight on wheels.\n Use -v to specify speed variable and take speed above 25 m/s.\n\n";
-    cerr << "Usage: flt_time [-d] [-s] [-r] [-v variable] netcdf_file\n";
+    cerr << "Usage: flt_time [-d] [-s] [-r] [-t speed_cutoff | -v variable] netcdf_file\n";
     cerr << "Currently, cannot change cutoff value if selecting speed variable.\n";
     cerr << "-t speed cutoff\n";
     cerr << "-d debug output\n";
@@ -111,7 +113,7 @@ main(int argc, char *argv[])
     exit(1);
   }
 
-  while (argv[indx][0] == '-')
+  while (indx < argc && argv[indx][0] == '-')
   {
     if (strcmp(argv[indx], "-d") == 0)
     {
@@ -134,14 +136,37 @@ main(int argc, char *argv[])
     if (strcmp(argv[indx], "-t") == 0)
     {
       ++indx;
-      speed_cutoff = atof(argv[indx++]);
+      if (indx >= argc)
+      {
+        cerr << "Option -t requires a speed cutoff.\n";
+        return 1;
+      }
+      char *end;
+      errno = 0;
+      speed_cutoff = strtof(argv[indx], &end);
+      if (end == argv[indx] || *end != '\0' || errno == ERANGE || !std::isfinite(speed_cutoff))
+      {
+        cerr << "Option -t requires a numeric speed cutoff.\n";
+        return 1;
+      }
+      ++indx;
       Targ = true;
     }
     else
     if (strcmp(argv[indx], "-v") == 0)
     {
       ++indx;
-      strcpy(variable,argv[indx++]);
+      if (indx >= argc || argv[indx][0] == '-' || argv[indx][0] == '\0')
+      {
+        cerr << "Option -v requires a variable name.\n";
+        return 1;
+      }
+      if (strlen(argv[indx]) >= sizeof(variable))
+      {
+        cerr << "Option -v variable name is too long.\n";
+        return 1;
+      }
+      strcpy(variable, argv[indx++]);
       if (strncmp(variable, "WOW", 3) == 0)
       {
       speed_cutoff = .5;
@@ -149,6 +174,22 @@ main(int argc, char *argv[])
       }
       Varg = true;
     }
+    else
+    if (strcmp(argv[indx], "--") == 0)
+    {
+      ++indx;
+      break;
+    }
+    else
+    {
+      cerr << "Unknown option: " << argv[indx] << "\n";
+      return 1;
+    }
+  }
+  if (indx >= argc)
+  {
+    cerr << "Missing netCDF file argument.\n";
+    return 1;
   }
   if (Targ && Varg)
   {
